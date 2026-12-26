@@ -4,12 +4,14 @@ enum AIError: Error, LocalizedError {
     case missingKey
     case badResponse(String)
     case parseFailed
+    case overloaded
 
     var errorDescription: String? {
         switch self {
         case .missingKey: return "Enter your Gemini API key in Settings."
         case .badResponse(let message): return "The AI service returned an error: \(message)"
         case .parseFailed: return "Could not read the ideas."
+        case .overloaded: return "The AI service is busy right now. Please try again in a moment."
         }
     }
 }
@@ -17,9 +19,56 @@ enum AIError: Error, LocalizedError {
 final class AIService {
     private let session = URLSession.shared
 
+    private let models = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"]
+
     func generateIdeas(for input: String, apiKey: String) async throws -> [Idea] {
         guard !apiKey.trimmingCharacters(in: .whitespaces).isEmpty else { throw AIError.missingKey }
-        let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent")!
+
+        var lastError: Error = AIError.overloaded
+        for model in models {
+            for attempt in 0..<3 {
+                do {
+                    return try await call(model: model, input: input, apiKey: apiKey)
+                } catch let error as AIError {
+                    lastError = error
+                    switch error {
+                    case .badResponse(let message):
+                        let lower = message.lowercased()
+                        let retryable = lower.contains("high demand") || lower.contains("overloaded") || lower.contains("unavailable") || lower.contains("503") || lower.contains("429")
+                        if !retryable {
+                            throw error
+                        }
+                        if attempt < 2 {
+                            let delay = UInt64(pow(2.0, Double(attempt))) * 1_000_000_000
+                            try? await Task.sleep(nanoseconds: delay)
+                            continue
+                        }
+                    case .overloaded:
+                        if attempt < 2 {
+                            let delay = UInt64(pow(2.0, Double(attempt))) * 1_000_000_000
+                            try? await Task.sleep(nanoseconds: delay)
+                            continue
+                        }
+                    default:
+                        throw error
+                    }
+                    break
+                } catch {
+                    lastError = error
+                    if attempt < 2 {
+                        let delay = UInt64(pow(2.0, Double(attempt))) * 1_000_000_000
+                        try? await Task.sleep(nanoseconds: delay)
+                        continue
+                    }
+                    break
+                }
+            }
+        }
+        throw lastError
+    }
+
+    private func call(model: String, input: String, apiKey: String) async throws -> [Idea] {
+        let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
