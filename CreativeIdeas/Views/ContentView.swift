@@ -23,7 +23,7 @@ struct ContentView: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
-                    .onChange(of: selectedPhoto) { _, newValue in
+                    .onChange(of: selectedPhoto) { newValue in
                         Task {
                             if let data = try? await newValue?.loadTransferable(type: Data.self) {
                                 photoData = data
