@@ -20,89 +20,163 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
+            LinearGradient(
+                colors: [Color(.systemBackground), Color.indigo.opacity(0.07)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+
             NavigationStack {
                 ScrollView {
-                    VStack(spacing: 16) {
-                        PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                            Label("Take / pick a photo", systemImage: "photo")
-                                .frame(maxWidth: .infinity)
+                    VStack(spacing: 20) {
+                        VStack(spacing: 6) {
+                            Text("Creative Ideas")
+                                .font(.system(size: 34, weight: .bold, design: .rounded))
+                            Text("Turn a photo or a thought into 5 buildable ideas")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .onChange(of: selectedPhoto) { newValue in
-                            Task {
-                                if let data = try? await newValue?.loadTransferable(type: Data.self) {
-                                    photoData = data
+                        .padding(.top, 4)
+
+                        VStack(spacing: 14) {
+                            PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                                ZStack {
+                                    if let photoData, let uiImage = UIImage(data: photoData) {
+                                        Image(uiImage: uiImage)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(height: 190)
+                                            .clipped()
+                                            .overlay(alignment: .topTrailing) {
+                                                Button {
+                                                    selectedPhoto = nil
+                                                    photoData = nil
+                                                } label: {
+                                                    Image(systemName: "xmark.circle.fill")
+                                                        .font(.title2)
+                                                        .foregroundStyle(.white)
+                                                        .shadow(color: .black.opacity(0.3), radius: 2)
+                                                }
+                                                .padding(8)
+                                            }
+                                    } else {
+                                        VStack(spacing: 10) {
+                                            Image(systemName: "photo.on.rectangle.angled")
+                                                .font(.system(size: 40))
+                                                .foregroundStyle(.indigo)
+                                            Text("Tap to add a photo")
+                                                .font(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        .frame(height: 150)
+                                        .frame(maxWidth: .infinity)
+                                    }
+                                }
+                                .background(Color(.secondarySystemBackground))
+                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            }
+                            .onChange(of: selectedPhoto) { newValue in
+                                Task {
+                                    if let data = try? await newValue?.loadTransferable(type: Data.self) {
+                                        photoData = data
+                                    }
                                 }
                             }
-                        }
 
-                        if let photoData, let uiImage = UIImage(data: photoData) {
-                            Image(uiImage: uiImage)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(maxHeight: 200)
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
-                        }
+                            TextField("Or describe what you saw...", text: $inputText, axis: .vertical)
+                                .lineLimit(3...6)
+                                .padding(12)
+                                .background(Color(.secondarySystemBackground))
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-                        TextField("Or describe what you saw...", text: $inputText, axis: .vertical)
-                            .textFieldStyle(.roundedBorder)
-                            .lineLimit(3...6)
+                            Button {
+                                currentTask = Task { await generate() }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    if isLoading {
+                                        ProgressView().tint(.white)
+                                    } else {
+                                        Image(systemName: "sparkles")
+                                    }
+                                    Text(isLoading ? "Generating..." : "Get creative ideas")
+                                        .fontWeight(.semibold)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.indigo)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .disabled(isLoading || (inputText.isEmpty && photoData == nil))
 
-                        Button {
-                            currentTask = Task { await generate() }
-                        } label: {
                             if isLoading {
-                                ProgressView()
-                            } else {
-                                Text("Get creative ideas")
+                                Button {
+                                    currentTask?.cancel()
+                                    currentTask = nil
+                                    isLoading = false
+                                } label: {
+                                    Label("Cancel", systemImage: "xmark")
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(.secondary)
                             }
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(isLoading || (inputText.isEmpty && photoData == nil))
-
-                        if isLoading {
-                            Button("Cancel") {
-                                currentTask?.cancel()
-                                currentTask = nil
-                                isLoading = false
-                            }
-                            .buttonStyle(.bordered)
-                        }
+                        .padding(16)
+                        .background(.ultraThinMaterial)
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
 
                         if let errorMessage {
-                            Text(errorMessage).foregroundColor(.red).font(.caption)
+                            HStack(spacing: 8) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(.orange)
+                                Text(errorMessage)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.orange.opacity(0.1))
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+
+                        if ideas.isEmpty && !isLoading {
+                            VStack(spacing: 10) {
+                                Image(systemName: "lightbulb")
+                                    .font(.system(size: 44))
+                                    .foregroundStyle(.indigo.opacity(0.45))
+                                Text("Your ideas will appear here")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 24)
                         }
 
                         ForEach(ideas) { idea in
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(idea.title).font(.headline)
-                                Text(idea.detail).font(.body)
-                                if !idea.usefulness.isEmpty {
-                                    Text("Useful for: \(idea.usefulness)")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                            }
-                            .padding()
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.thinMaterial)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            IdeaCard(idea: idea)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                     }
-                    .padding()
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 24)
+                    .animation(.spring(response: 0.4, dampingFraction: 0.85), value: ideas)
                 }
-                .navigationTitle("Creative Ideas")
+                .navigationTitle("")
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         Button {
-                            withAnimation { showInventory = true }
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { showInventory = true }
                         } label: {
-                            Image(systemName: "shippingbox")
+                            Image(systemName: "shippingbox.fill")
+                                .foregroundStyle(.indigo)
                         }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { showSettings = true } label: {
-                            Image(systemName: "gearshape")
+                            Image(systemName: "gearshape.fill")
+                                .foregroundStyle(.indigo)
                         }
                     }
                 }
@@ -115,7 +189,7 @@ struct ContentView: View {
                 Color.black.opacity(0.35)
                     .ignoresSafeArea()
                     .onTapGesture {
-                        withAnimation { showInventory = false }
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { showInventory = false }
                     }
 
                 HStack(spacing: 0) {
@@ -125,7 +199,7 @@ struct ContentView: View {
                             .toolbar {
                                 ToolbarItem(placement: .topBarTrailing) {
                                     Button("Done") {
-                                        withAnimation { showInventory = false }
+                                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { showInventory = false }
                                     }
                                 }
                             }
@@ -133,11 +207,13 @@ struct ContentView: View {
                     .frame(width: 320)
                     .background(Color(.systemBackground))
                     .ignoresSafeArea(edges: .vertical)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .shadow(color: .black.opacity(0.2), radius: 20, x: -4)
                 }
-                .transition(.move(edge: .trailing))
+                .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: showInventory)
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: showInventory)
         .onAppear { loadInventory() }
         .onChange(of: inventory) { _ in saveInventory() }
     }
@@ -177,6 +253,36 @@ struct ContentView: View {
     }
 }
 
+struct IdeaCard: View {
+    let idea: Idea
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(idea.title)
+                .font(.headline)
+                .foregroundStyle(.primary)
+            Text(idea.detail)
+                .font(.body)
+                .foregroundStyle(.secondary)
+            if !idea.usefulness.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .foregroundStyle(.green)
+                    Text("Useful for: \(idea.usefulness)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.top, 2)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.04), radius: 8, y: 2)
+    }
+}
+
 struct SettingsView: View {
     @Binding var apiKey: String
     @Binding var selectedModel: String
@@ -203,7 +309,7 @@ struct SettingsView: View {
                 Section {
                     Text("Your key is stored only on this device.")
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                     Link("Get a Gemini API key", destination: URL(string: "https://aistudio.google.com/apikey")!)
                         .font(.caption)
                 }
