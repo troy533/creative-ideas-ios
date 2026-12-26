@@ -6,7 +6,7 @@ An iOS app that lets you capture a photo or write what you saw, then get creativ
 - Take a photo or pick from the library.
 - Or type what you saw.
 - Get AI-generated creative ideas (build steps + possible uses).
-- Save your API key in the app (stored locally).
+- Save your API key in the app (stored only on this device).
 
 ## Build an IPA with GitHub Actions
 
@@ -19,6 +19,7 @@ Add these in **Settings → Secrets and variables → Actions**:
 - `APPLE_CERTIFICATE_PASSWORD` — password for the .p12
 - `PROVISIONING_PROFILE` — base64 of your .mobileprovision file
 - `KEYCHAIN_PASSWORD` — any password for the temporary keychain
+- `TEAM_ID` — your Apple Developer Team ID
 - `OPENAI_API_KEY` — (optional) baked-in key; otherwise enter in app
 
 ### How to create the secrets
