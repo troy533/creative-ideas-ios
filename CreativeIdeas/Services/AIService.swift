@@ -27,7 +27,7 @@ final class AIService {
         var lastError: Error = AIError.overloaded
         var tryModels = [model] + models.filter { $0 != model }
         for currentModel in tryModels {
-            for attempt in 0..<3 {
+            for attempt in 0..<2 {
                 do {
                     return try await call(model: currentModel, input: input, apiKey: apiKey)
                 } catch let error as AIError {
@@ -36,16 +36,17 @@ final class AIService {
                     case .badResponse(let message):
                         let lower = message.lowercased()
                         let retryable = lower.contains("high demand") || lower.contains("overloaded") || lower.contains("unavailable") || lower.contains("503") || lower.contains("429")
-                        if !retryable {
+                        let modelMissing = lower.contains("not found") || lower.contains("no longer available") || lower.contains("404")
+                        if !retryable && !modelMissing {
                             throw error
                         }
-                        if attempt < 2 {
+                        if retryable && attempt < 1 {
                             let delay = UInt64(pow(2.0, Double(attempt))) * 1_000_000_000
                             try? await Task.sleep(nanoseconds: delay)
                             continue
                         }
                     case .overloaded:
-                        if attempt < 2 {
+                        if attempt < 1 {
                             let delay = UInt64(pow(2.0, Double(attempt))) * 1_000_000_000
                             try? await Task.sleep(nanoseconds: delay)
                             continue
@@ -56,7 +57,7 @@ final class AIService {
                     break
                 } catch {
                     lastError = error
-                    if attempt < 2 {
+                    if attempt < 1 {
                         let delay = UInt64(pow(2.0, Double(attempt))) * 1_000_000_000
                         try? await Task.sleep(nanoseconds: delay)
                         continue
@@ -74,6 +75,7 @@ final class AIService {
         request.httpMethod = "POST"
         request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 20
 
         let systemText = "You are a creative maker assistant. The user describes something they saw. Return ONLY valid JSON: {\"ideas\": [{\"title\": \"...\", \"detail\": \"...\"}]}. Give 5 creative ideas for how to build it or what to use it for."
         let body: [String: Any] = [
