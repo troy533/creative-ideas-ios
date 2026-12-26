@@ -10,7 +10,7 @@ struct ContentView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var showSettings = false
-    @AppStorage("openai_api_key") private var apiKey: String = ""
+    @AppStorage("gemini_api_key") private var apiKey: String = ""
 
     private let ai = AIService()
 
@@ -112,15 +112,18 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("OpenAI API Key") {
-                    SecureField("sk-...", text: $apiKey)
-                        .textInputAutocapitalization(.never)
+                Section("Gemini API Key") {
+                    SecureField("AIza...", text: $apiKey)
+                        .textContentType(.password)
+                        .autocapitalization(.none)
                         .autocorrectionDisabled()
                 }
                 Section {
                     Text("Your key is stored only on this device.")
                         .font(.caption)
                         .foregroundColor(.secondary)
+                    Link("Get a Gemini API key", destination: URL(string: "https://aistudio.google.com/apikey")!)
+                        .font(.caption)
                 }
             }
             .navigationTitle("Settings")
