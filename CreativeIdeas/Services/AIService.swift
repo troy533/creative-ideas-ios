@@ -21,14 +21,15 @@ final class AIService {
 
     private let models = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"]
 
-    func generateIdeas(for input: String, apiKey: String) async throws -> [Idea] {
+    func generateIdeas(for input: String, apiKey: String, model: String = "gemini-3.8-flash") async throws -> [Idea] {
         guard !apiKey.trimmingCharacters(in: .whitespaces).isEmpty else { throw AIError.missingKey }
 
         var lastError: Error = AIError.overloaded
-        for model in models {
+        var tryModels = [model] + models.filter { $0 != model }
+        for currentModel in tryModels {
             for attempt in 0..<3 {
                 do {
-                    return try await call(model: model, input: input, apiKey: apiKey)
+                    return try await call(model: currentModel, input: input, apiKey: apiKey)
                 } catch let error as AIError {
                     lastError = error
                     switch error {
