@@ -11,6 +11,7 @@ struct ContentView: View {
     @State private var errorMessage: String?
     @State private var showSettings = false
     @AppStorage("gemini_api_key") private var apiKey: String = ""
+    @AppStorage("gemini_model") private var selectedModel: String = "gemini-3.8-flash"
 
     private let ai = AIService()
 
@@ -81,7 +82,7 @@ struct ContentView: View {
                 }
             }
             .sheet(isPresented: $showSettings) {
-                SettingsView(apiKey: $apiKey)
+                SettingsView(apiKey: $apiKey, selectedModel: $selectedModel)
             }
         }
     }
@@ -98,7 +99,7 @@ struct ContentView: View {
             prompt = "An item the user photographed."
         }
         do {
-            ideas = try await ai.generateIdeas(for: prompt, apiKey: apiKey)
+            ideas = try await ai.generateIdeas(for: prompt, apiKey: apiKey, model: selectedModel)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -107,7 +108,10 @@ struct ContentView: View {
 
 struct SettingsView: View {
     @Binding var apiKey: String
+    @Binding var selectedModel: String
     @Environment(\.dismiss) private var dismiss
+
+    private let modelOptions = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"]
 
     var body: some View {
         NavigationStack {
@@ -117,6 +121,13 @@ struct SettingsView: View {
                         .textContentType(.password)
                         .autocapitalization(.none)
                         .autocorrectionDisabled()
+                }
+                Section("Model") {
+                    Picker("Model", selection: $selectedModel) {
+                        ForEach(modelOptions, id: \.self) { model in
+                            Text(model).tag(model)
+                        }
+                    }
                 }
                 Section {
                     Text("Your key is stored only on this device.")
