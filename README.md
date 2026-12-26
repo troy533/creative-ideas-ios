@@ -20,7 +20,7 @@ Add these in **Settings → Secrets and variables → Actions**:
 - `PROVISIONING_PROFILE` — base64 of your .mobileprovision file
 - `KEYCHAIN_PASSWORD` — any password for the temporary keychain
 - `TEAM_ID` — your Apple Developer Team ID
-- `OPENAI_API_KEY` — (optional) baked-in key; otherwise enter in app
+- `GEMINI_API_KEY` — (optional) baked-in key; otherwise enter in app
 
 ### How to create the secrets
 1. Export your signing certificate from Keychain as .p12.
@@ -37,3 +37,4 @@ brew install xcodegen
 xcodegen generate
 open CreativeIdeas.xcodeproj
 ```
+
