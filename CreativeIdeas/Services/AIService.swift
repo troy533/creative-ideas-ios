@@ -7,7 +7,7 @@ enum AIError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .missingKey: return "Enter your OpenAI API key in Settings."
+        case .missingKey: return "Enter your Gemini API key in Settings."
         case .badResponse: return "The AI service returned an error."
         case .parseFailed: return "Could not read the ideas."
         }
@@ -19,19 +19,17 @@ final class AIService {
 
     func generateIdeas(for input: String, apiKey: String) async throws -> [Idea] {
         guard !apiKey.trimmingCharacters(in: .whitespaces).isEmpty else { throw AIError.missingKey }
-        let url = URL(string: "https://api.openai.com/v1/chat/completions")!
+        let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
+        let systemText = "You are a creative maker assistant. The user describes something they saw. Return ONLY valid JSON: {\"ideas\": [{\"title\": \"...\", \"detail\": \"...\"}]}. Give 5 creative ideas for how to build it or what to use it for."
         let body: [String: Any] = [
-            "model": "gpt-4o-mini",
-            "messages": [
-                ["role": "system", "content": "You are a creative maker assistant. The user describes something they saw. Return ONLY valid JSON: {\"ideas\": [{\"title\": \"...\", \"detail\": \"...\"}]}. Give 5 creative ideas for how to build it or what to use it for."],
-                ["role": "user", "content": input]
-            ],
-            "response_format": ["type": "json_object"]
+            "systemInstruction": ["parts": [["text": systemText]]],
+            "contents": [["parts": [["text": input]]]],
+            "generationConfig": ["responseMimeType": "application/json"]
         ]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
@@ -40,12 +38,13 @@ final class AIService {
             throw AIError.badResponse
         }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let choices = json["choices"] as? [[String: Any]],
-              let first = choices.first,
-              let message = first["message"] as? [String: Any],
-              let content = message["content"] as? String,
-              let contentData = content.data(using: .utf8),
-              let parsed = try JSONSerialization.jsonObject(with: contentData) as? [String: Any],
+              let candidates = json["candidates"] as? [[String: Any]],
+              let first = candidates.first,
+              let content = first["content"] as? [String: Any],
+              let parts = content["parts"] as? [[String: Any]],
+              let text = parts.first?["text"] as? String,
+              let textData = text.data(using: .utf8),
+              let parsed = try JSONSerialization.jsonObject(with: textData) as? [String: Any],
               let ideasArray = parsed["ideas"] as? [[String: String]] else {
             throw AIError.parseFailed
         }
