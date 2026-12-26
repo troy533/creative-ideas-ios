@@ -7,6 +7,8 @@ on:
 jobs:
   build:
     runs-on: macos-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -42,3 +44,13 @@ jobs:
         with:
           name: CreativeIdeas-unsigned-ipa
           path: CreativeIdeas-unsigned.ipa
+
+      - name: Publish IPA to Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release upload v1.0.0 CreativeIdeas-unsigned.ipa --clobber
+          else
+            gh release create v1.0.0 CreativeIdeas-unsigned.ipa --title "CreativeIdeas unsigned IPA v1.0" --notes "Unsigned IPA (no Apple signing required)."
+          fi
