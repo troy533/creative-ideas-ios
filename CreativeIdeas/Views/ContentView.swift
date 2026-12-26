@@ -10,80 +10,148 @@ struct ContentView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var showSettings = false
+    @State private var showInventory = false
+    @State private var inventory: [String] = []
+    @State private var currentTask: Task<Void, Never>?
     @AppStorage("gemini_api_key") private var apiKey: String = ""
     @AppStorage("gemini_model") private var selectedModel: String = "gemini-3.8-flash"
 
     private let ai = AIService()
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                        Label("Take / pick a photo", systemImage: "photo")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .onChange(of: selectedPhoto) { newValue in
-                        Task {
-                            if let data = try? await newValue?.loadTransferable(type: Data.self) {
-                                photoData = data
+        ZStack {
+            NavigationStack {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                            Label("Take / pick a photo", systemImage: "photo")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .onChange(of: selectedPhoto) { newValue in
+                            Task {
+                                if let data = try? await newValue?.loadTransferable(type: Data.self) {
+                                    photoData = data
+                                }
                             }
                         }
-                    }
 
-                    if let photoData, let uiImage = UIImage(data: photoData) {
-                        Image(uiImage: uiImage)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxHeight: 200)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
+                        if let photoData, let uiImage = UIImage(data: photoData) {
+                            Image(uiImage: uiImage)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(maxHeight: 200)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
 
-                    TextField("Or describe what you saw...", text: $inputText, axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
-                        .lineLimit(3...6)
+                        TextField("Or describe what you saw...", text: $inputText, axis: .vertical)
+                            .textFieldStyle(.roundedBorder)
+                            .lineLimit(3...6)
 
-                    Button {
-                        Task { await generate() }
-                    } label: {
+                        Button {
+                            currentTask = Task { await generate() }
+                        } label: {
+                            if isLoading {
+                                ProgressView()
+                            } else {
+                                Text("Get creative ideas")
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(isLoading || (inputText.isEmpty && photoData == nil))
+
                         if isLoading {
-                            ProgressView()
-                        } else {
-                            Text("Get creative ideas")
+                            Button("Cancel") {
+                                currentTask?.cancel()
+                                currentTask = nil
+                                isLoading = false
+                            }
+                            .buttonStyle(.bordered)
+                        }
+
+                        if let errorMessage {
+                            Text(errorMessage).foregroundColor(.red).font(.caption)
+                        }
+
+                        ForEach(ideas) { idea in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(idea.title).font(.headline)
+                                Text(idea.detail).font(.body)
+                                if !idea.usefulness.isEmpty {
+                                    Text("Useful for: \(idea.usefulness)")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                            .padding()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.thinMaterial)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
                         }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(isLoading || (inputText.isEmpty && photoData == nil))
-
-                    if let errorMessage {
-                        Text(errorMessage).foregroundColor(.red).font(.caption)
-                    }
-
-                    ForEach(ideas) { idea in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(idea.title).font(.headline)
-                            Text(idea.detail).font(.body)
+                    .padding()
+                }
+                .navigationTitle("Creative Ideas")
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button {
+                            withAnimation { showInventory = true }
+                        } label: {
+                            Image(systemName: "shippingbox")
                         }
-                        .padding()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.thinMaterial)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showSettings = true } label: {
+                            Image(systemName: "gearshape")
+                        }
                     }
                 }
-                .padding()
-            }
-            .navigationTitle("Creative Ideas")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showSettings = true } label: {
-                        Image(systemName: "gearshape")
-                    }
+                .sheet(isPresented: $showSettings) {
+                    SettingsView(apiKey: $apiKey, selectedModel: $selectedModel)
                 }
             }
-            .sheet(isPresented: $showSettings) {
-                SettingsView(apiKey: $apiKey, selectedModel: $selectedModel)
+
+            if showInventory {
+                Color.black.opacity(0.35)
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        withAnimation { showInventory = false }
+                    }
+
+                HStack(spacing: 0) {
+                    Spacer()
+                    NavigationStack {
+                        InventoryView(items: $inventory)
+                            .toolbar {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    Button("Done") {
+                                        withAnimation { showInventory = false }
+                                    }
+                                }
+                            }
+                    }
+                    .frame(width: 320)
+                    .background(Color(.systemBackground))
+                    .ignoresSafeArea(edges: .vertical)
+                }
+                .transition(.move(edge: .trailing))
             }
+        }
+        .animation(.easeInOut(duration: 0.25), value: showInventory)
+        .onAppear { loadInventory() }
+        .onChange(of: inventory) { _ in saveInventory() }
+    }
+
+    private func loadInventory() {
+        if let data = UserDefaults.standard.data(forKey: "inventory_items"),
+           let decoded = try? JSONDecoder().decode([String].self, from: data) {
+            inventory = decoded
+        }
+    }
+
+    private func saveInventory() {
+        if let data = try? JSONEncoder().encode(inventory) {
+            UserDefaults.standard.set(data, forKey: "inventory_items")
         }
     }
 
@@ -99,8 +167,11 @@ struct ContentView: View {
             prompt = "An item the user photographed."
         }
         do {
-            ideas = try await ai.generateIdeas(for: prompt, apiKey: apiKey, model: selectedModel)
+            let result = try await ai.generateIdeas(for: prompt, inventory: inventory, apiKey: apiKey, model: selectedModel)
+            if Task.isCancelled { return }
+            ideas = result
         } catch {
+            if Task.isCancelled { return }
             errorMessage = error.localizedDescription
         }
     }
