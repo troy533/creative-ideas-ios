@@ -2,13 +2,13 @@ import Foundation
 
 enum AIError: Error, LocalizedError {
     case missingKey
-    case badResponse
+    case badResponse(String)
     case parseFailed
 
     var errorDescription: String? {
         switch self {
         case .missingKey: return "Enter your Gemini API key in Settings."
-        case .badResponse: return "The AI service returned an error."
+        case .badResponse(let message): return "The AI service returned an error: \(message)"
         case .parseFailed: return "Could not read the ideas."
         }
     }
@@ -35,7 +35,12 @@ final class AIService {
 
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw AIError.badResponse
+            if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let error = json["error"] as? [String: Any],
+               let message = error["message"] as? String {
+                throw AIError.badResponse(message)
+            }
+            throw AIError.badResponse("HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)")
         }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let candidates = json["candidates"] as? [[String: Any]],
